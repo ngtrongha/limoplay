@@ -34,7 +34,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "VERSION_CODE=$(( ${MAJOR:-0} * 10000 + ${MINOR:-0} * 100 + ${PATCH:-0} ))" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$(( 10#${MAJOR:-0} * 10000 + 10#${MINOR:-0} * 100 + 10#${PATCH:-0} ))" >> "$GITHUB_ENV"
 
       - name: The tag matches the build file's version
         run: |

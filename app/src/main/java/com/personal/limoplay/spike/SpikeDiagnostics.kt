@@ -56,7 +56,7 @@ object SpikeDiagnostics {
             "${it.widthPx}x${it.heightPx}@${it.fps}fps (${it.dpi}dpi)"
         } ?: "N/A"
         return buildString {
-            appendLine("OS: ${snapshot.osDisplay} (API ${snapshot.androidSdkInt})")
+            appendLine("OS: ${snapshot.osDisplay.ifBlank { "Unknown" }} (API ${snapshot.androidSdkInt})")
             appendLine("Mode: ${mode.name}")
             appendLine("Banking: ${bankingSafetySummary(snapshot)}")
             appendLine("AA Certificate: ${if (snapshot.aaCertificateInstalled) "INSTALLED" else "MISSING"}")

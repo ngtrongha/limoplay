@@ -56,6 +56,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures {
         compose = true
@@ -101,6 +102,9 @@ dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     implementation(libs.hiddenapibypass)
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
+    implementation(libs.maplibre.opengl)
+    implementation(libs.newpipe.extractor)
     testImplementation(libs.junit)
     // vehicles.json and Jellyfin answers are parsed with the platform's org.json, which unit tests only see as a stub.
     testImplementation(libs.org.json)

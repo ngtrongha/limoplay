@@ -2,6 +2,7 @@ package net.prototux.aare
 
 import android.app.Application
 import android.os.Build
+import com.personal.limoplay.diagnostics.CrashLogger
 import net.prototux.aare.devlog.DevLog
 
 class AareApp : Application() {
@@ -11,6 +12,7 @@ class AareApp : Application() {
         // First, before anything writes a setting: it tells a new install from an update.
         Settings(this).settleDefaults()
         DiagLog.init(this)
+        CrashLogger.install(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Settings(this).developerMode) DevLog.start(this)
     }
 
