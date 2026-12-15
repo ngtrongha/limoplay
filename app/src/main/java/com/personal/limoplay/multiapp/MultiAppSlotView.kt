@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,61 +84,68 @@ fun MultiAppSlotView(
             .fillMaxSize()
             .clip(RoundedCornerShape(tokens.radii.cardInner))
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    setOnTouchListener { _, ev ->
-                        val count = ev.pointerCount.coerceIn(1, 5)
-                        val ids = IntArray(count)
-                        val xs = FloatArray(count)
-                        val ys = FloatArray(count)
-                        for (i in 0 until count) {
-                            ids[i] = ev.getPointerId(i)
-                            xs[i] = ev.getX(i)
-                            ys[i] = ev.getY(i)
-                        }
-                        manager.sendTouch(
-                            slotId = slotId,
-                            downTime = ev.downTime,
-                            eventTime = ev.eventTime,
-                            action = ev.action,
-                            pointerCount = count,
-                            pointerIds = ids,
-                            xs = xs,
-                            ys = ys
-                        )
-                        true
-                    }
-
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                            val s = Surface(st)
-                            activeSurface = s
-                            val dpi = SplitLayoutSpec.optimalDpiForSlot(w)
-                            manager.startAppInSlot(slotId, s, w.coerceAtLeast(320), h.coerceAtLeast(240), dpi, packageName) { vd ->
-                                launchStatus = vd
+        key(slotId, packageName) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        setOnTouchListener { v, ev ->
+                            val viewW = v.width.coerceAtLeast(1)
+                            val viewH = v.height.coerceAtLeast(1)
+                            val targetW = viewW.coerceAtLeast(320)
+                            val targetH = viewH.coerceAtLeast(240)
+                            val scaleX = targetW.toFloat() / viewW.toFloat()
+                            val scaleY = targetH.toFloat() / viewH.toFloat()
+                            val count = ev.pointerCount.coerceIn(1, 5)
+                            val ids = IntArray(count)
+                            val xs = FloatArray(count)
+                            val ys = FloatArray(count)
+                            for (i in 0 until count) {
+                                ids[i] = ev.getPointerId(i)
+                                xs[i] = ev.getX(i) * scaleX
+                                ys[i] = ev.getY(i) * scaleY
                             }
+                            manager.sendTouch(
+                                slotId = slotId,
+                                downTime = ev.downTime,
+                                eventTime = ev.eventTime,
+                                action = ev.action,
+                                pointerCount = count,
+                                pointerIds = ids,
+                                xs = xs,
+                                ys = ys
+                            )
+                            true
                         }
 
-                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
-                            val s = activeSurface ?: return
-                            val dpi = SplitLayoutSpec.optimalDpiForSlot(w)
-                            manager.resizeSlot(slotId, s, w.coerceAtLeast(320), h.coerceAtLeast(240), dpi)
-                        }
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                val s = Surface(st)
+                                activeSurface = s
+                                val dpi = SplitLayoutSpec.optimalDpiForSlot(w)
+                                manager.startAppInSlot(slotId, s, w.coerceAtLeast(320), h.coerceAtLeast(240), dpi, packageName) { vd ->
+                                    launchStatus = vd
+                                }
+                            }
 
-                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            manager.stopSlot(slotId)
-                            activeSurface?.release()
-                            activeSurface = null
-                            return true
-                        }
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                                val s = activeSurface ?: return
+                                val dpi = SplitLayoutSpec.optimalDpiForSlot(w)
+                                manager.resizeSlot(slotId, s, w.coerceAtLeast(320), h.coerceAtLeast(240), dpi)
+                            }
 
-                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                manager.stopSlot(slotId)
+                                activeSurface = null
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
 
         if (launchStatus < 0) {
             Column(

@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.widget.Toast
 import com.personal.limoplay.diagnostics.CrashLogger
 import com.personal.limoplay.diagnostics.EnvironmentInspector
+import net.prototux.aare.privileged.Privileged
 
 enum class BankingTransitionResult {
     ALREADY_SAFE,
@@ -33,7 +34,15 @@ object BankingModeController {
     fun hasWriteSecureSettings(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
-    fun enterBankingSafeMode(context: Context): BankingTransitionResult {
+    fun developerSettingsIntent(): Intent =
+        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    fun fullModeSetupIntent(context: Context): Intent =
+        context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?: developerSettingsIntent()
+
+    fun enterBankingSafeMode(context: Context, launchSettingsIfManual: Boolean = true): BankingTransitionResult {
         val env = EnvironmentInspector.inspect(context)
         val granted = hasWriteSecureSettings(context)
 
@@ -45,6 +54,7 @@ object BankingModeController {
         if (granted) {
             val disabled = runCatching {
                 val cr = context.contentResolver
+                Settings.Global.putInt(cr, "adb_wifi_enabled", 0)
                 Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 0)
                 Settings.Global.putInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
                 true
@@ -53,24 +63,22 @@ object BankingModeController {
             }.getOrDefault(false)
 
             if (disabled) {
+                Privileged.refresh(context)
                 Toast.makeText(context, "Đã tắt Chế độ nhà phát triển (An toàn Ngân hàng)", Toast.LENGTH_SHORT).show()
                 return BankingTransitionResult.AUTO_DISABLED_DEV_OPTIONS
             }
         }
 
-        openDeveloperSettings(context, "Gạt tắt Tùy chọn nhà phát triển để mở Ngân hàng / VNeID")
+        if (launchSettingsIfManual) {
+            openDeveloperSettings(context, "Gạt tắt Tùy chọn nhà phát triển để mở Ngân hàng / VNeID")
+        }
         return BankingTransitionResult.OPENED_DEV_SETTINGS_MANUAL
     }
 
     fun openFullModeSetup(context: Context) {
-        val shizukuLaunch = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-        if (shizukuLaunch != null) {
-            shizukuLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(shizukuLaunch) }
-                .onFailure { openDeveloperSettings(context, "Bật Wireless Debugging rồi khởi chạy Shizuku") }
-        } else {
-            openDeveloperSettings(context, "Cài & bật Shizuku qua Wireless Debugging để dùng FULL_MODE")
-        }
+        val intent = fullModeSetupIntent(context)
+        runCatching { context.startActivity(intent) }
+            .onFailure { openDeveloperSettings(context, "Bật Wireless Debugging rồi khởi chạy Shizuku") }
     }
 
     private fun openDeveloperSettings(context: Context, toastMsg: String) {

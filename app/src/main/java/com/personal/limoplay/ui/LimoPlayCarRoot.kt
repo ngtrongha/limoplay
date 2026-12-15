@@ -1,11 +1,15 @@
 package com.personal.limoplay.ui
 
+import android.Manifest
 import android.content.Context
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +32,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +65,10 @@ import com.personal.limoplay.ui.tokens.LimoCarTheme
 import com.personal.limoplay.ui.tokens.LocalLimoTokens
 import com.personal.limoplay.youtube.YouTubeCarScreen
 import com.personal.limoplay.youtube.YouTubePlayerController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.prototux.aare.car.CarData
 import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.privileged.Privileged
@@ -108,10 +117,35 @@ fun LimoPlayCarRoot(
     var tripDurationMin by remember { mutableIntStateOf(0) }
     var tripDistanceMeters by remember { mutableFloatStateOf(0f) }
     var lastTripLoc by remember { mutableStateOf<Location?>(null) }
+    var liveLocation by remember { mutableStateOf<Location?>(runtime.carLocation) }
+    val uiScope = rememberCoroutineScope()
 
     // Sync Shizuku availability -> SAFE_MODE / FULL_MODE
     LaunchedEffect(privState.shizukuReady) {
         multiSlotManager.refreshPrivilegedState()
+    }
+
+    // Observe AAP carLocation (non-Compose volatile) with phone GPS fallback every 1s
+    LaunchedEffect(Unit) {
+        val locMgr = context.getSystemService(LocationManager::class.java)
+        while (true) {
+            val aapLoc = runtime.carLocation
+            val resolved = if (aapLoc != null) {
+                aapLoc
+            } else if (
+                context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            ) {
+                runCatching {
+                    locMgr?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                        ?: locMgr?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                }.getOrNull()
+            } else null
+            if (resolved != null) {
+                liveLocation = resolved
+            }
+            delay(1_000L)
+        }
     }
 
     // Consume pending YouTube search/URL pushed from the phone settings screen
@@ -137,7 +171,7 @@ fun LimoPlayCarRoot(
         }
     }
 
-    val carLocation = runtime.carLocation
+    val carLocation = liveLocation
     LaunchedEffect(carLocation) {
         if (carLocation != null) {
             val delta = lastTripLoc?.distanceTo(carLocation) ?: 0f
@@ -156,19 +190,21 @@ fun LimoPlayCarRoot(
     val lon = carLocation?.longitude
     val bearing = if (carLocation != null && carLocation.hasBearing()) carLocation.bearing.toDouble() else runtime.carHeading?.toDouble()
 
-    // Evaluate nearby speed limits & cameras whenever GPS or speed updates
+    // Evaluate nearby speed limits & cameras whenever GPS or speed updates (SQLite on Dispatchers.IO)
     LaunchedEffect(lat, lon, speedKmh, settingsVersion) {
         if (lat != null && lon != null) {
-            val nearby = alertStore.queryNearby(lat, lon)
-            val evaluated = alertEngine.evaluate(
-                lat = lat,
-                lon = lon,
-                bearingDeg = bearing,
-                speedKmh = speedKmh,
-                nearbyPoints = nearby,
-                offsetKmh = settings.speedWarningOffsetKmh,
-                cameraAlertDistM = settings.cameraAlertDistanceM
-            )
+            val evaluated = withContext(Dispatchers.IO) {
+                val nearby = alertStore.queryNearby(lat, lon)
+                alertEngine.evaluate(
+                    lat = lat,
+                    lon = lon,
+                    bearingDeg = bearing,
+                    speedKmh = speedKmh,
+                    nearbyPoints = nearby,
+                    offsetKmh = settings.speedWarningOffsetKmh,
+                    cameraAlertDistM = settings.cameraAlertDistanceM
+                )
+            }
             alertState = evaluated
             if (evaluated.shouldAnnounce && settings.voiceAlertsEnabled && evaluated.announcementText != null) {
                 voiceAlert.speak(evaluated.announcementText)
@@ -181,6 +217,7 @@ fun LimoPlayCarRoot(
             multiSlotManager.stopAll()
             ytController.release()
             voiceAlert.release()
+            alertStore.close()
         }
     }
 
@@ -194,7 +231,15 @@ fun LimoPlayCarRoot(
         carNightSensor = carNightSensor
     )
 
-    val actions = remember(context, multiSlotManager, ytController, alertStore, runtime) {
+    val latestIsNight by rememberUpdatedState(isNight)
+    val latestDestination by rememberUpdatedState(destination)
+    val latestOperatingMode by rememberUpdatedState(operatingMode)
+    val latestYtState by rememberUpdatedState(ytState)
+    val latestLat by rememberUpdatedState(lat)
+    val latestLon by rememberUpdatedState(lon)
+    val latestBearing by rememberUpdatedState(bearing)
+
+    val actions = remember(context, multiSlotManager, ytController, alertStore, runtime, uiScope) {
         object : LimoCarActions {
             override fun openDestination(dest: CarSectionDestination) {
                 destination = dest
@@ -220,23 +265,23 @@ fun LimoPlayCarRoot(
             }
 
             override fun toggleDayNight() {
-                val next = !isNight
+                val next = !latestIsNight
                 manualNightOverride = next
                 settings.dayNightPolicy = if (next) DayNightPolicy.FORCE_NIGHT else DayNightPolicy.FORCE_DAY
             }
 
             override fun mediaPlayPause() {
-                if (ytState.currentUrl != null) ytController.togglePlayPause()
+                if (latestYtState.currentUrl != null) ytController.togglePlayPause()
                 else runtime.actions.mediaPlayPause()
             }
 
             override fun mediaNext() {
-                if (ytState.currentUrl != null) ytController.playNextRelated()
+                if (latestYtState.currentUrl != null) ytController.playNextRelated()
                 else runtime.actions.mediaNext()
             }
 
             override fun mediaPrevious() {
-                if (ytState.currentUrl != null) ytController.seekBy(-10_000L)
+                if (latestYtState.currentUrl != null) ytController.seekBy(-10_000L)
                 else runtime.actions.mediaPrevious()
             }
 
@@ -251,34 +296,46 @@ fun LimoPlayCarRoot(
 
             override fun assignAppToSlot(slotId: Int, packageName: String) {
                 when {
-                    destination == CarSectionDestination.DASHBOARD && slotId == 1 -> settings.vipCenterPackage = packageName
-                    destination == CarSectionDestination.DASHBOARD && slotId == 2 -> settings.vipRightPackage = packageName
-                    else -> settings.setSlotPackage(slotId, packageName)
+                    latestDestination == CarSectionDestination.DASHBOARD && slotId == 1 ->
+                        settings.vipCenterPackage = packageName
+                    latestDestination == CarSectionDestination.DASHBOARD && slotId == 2 ->
+                        settings.vipRightPackage = packageName
+                    else -> {
+                        settings.setSlotPackage(slotId, packageName)
+                        if (latestDestination != CarSectionDestination.SPLIT_APPS && latestOperatingMode == OperatingMode.FULL_MODE) {
+                            destination = CarSectionDestination.SPLIT_APPS
+                        }
+                    }
                 }
                 appDrawerOpen = false
             }
 
             override fun sendBack() {
-                if (operatingMode == OperatingMode.FULL_MODE) {
-                    multiSlotManager.sendBackToFocusedSlot()
-                } else if (destination != CarSectionDestination.DASHBOARD) {
-                    destination = CarSectionDestination.DASHBOARD
+                when {
+                    appDrawerOpen -> appDrawerOpen = false
+                    latestOperatingMode == OperatingMode.FULL_MODE &&
+                        (latestDestination == CarSectionDestination.SPLIT_APPS || latestDestination == CarSectionDestination.DASHBOARD) ->
+                        multiSlotManager.sendBackToFocusedSlot()
+                    latestDestination != CarSectionDestination.DASHBOARD ->
+                        destination = CarSectionDestination.DASHBOARD
                 }
             }
 
             override fun pinAlertPoint(type: AlertType, speedLimitKmh: Int?) {
-                val pLat = lat ?: 21.0285
-                val pLon = lon ?: 105.8542
+                val pLat = latestLat ?: 21.0285
+                val pLon = latestLon ?: 105.8542
                 val pt = SpeedAlertPoint(
                     lat = pLat,
                     lon = pLon,
                     type = type,
                     speedLimitKmh = speedLimitKmh,
-                    bearingDeg = bearing,
+                    bearingDeg = latestBearing,
                     label = speedLimitKmh?.let { "${type.displayLabel} $it" } ?: type.displayLabel,
                     source = "pinned_car"
                 )
-                alertStore.insertPoint(pt)
+                uiScope.launch(Dispatchers.IO) {
+                    alertStore.insertPoint(pt)
+                }
                 localNotice = "Đã ghim ${pt.label}"
             }
 
@@ -287,6 +344,10 @@ fun LimoPlayCarRoot(
                 multiSlotManager.clearNotice()
             }
         }
+    }
+
+    BackHandler(enabled = appDrawerOpen || destination != CarSectionDestination.DASHBOARD) {
+        actions.sendBack()
     }
 
     val activeTitle = if (ytState.currentUrl != null) ytState.currentTitle else runtime.ui.nowPlaying?.title ?: "Chưa phát nhạc"

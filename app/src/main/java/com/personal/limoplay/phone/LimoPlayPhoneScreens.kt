@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,9 @@ import com.personal.limoplay.settings.SplitLayoutKind
 import com.personal.limoplay.settings.VideoQualityPreset
 import com.personal.limoplay.spike.AudioRoute
 import com.personal.limoplay.ui.plugin.DashboardRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,6 +77,7 @@ import java.util.Locale
 fun CrashAlertBanner() {
     val ctx = LocalContext.current
     val settings = remember(ctx) { LimoPlaySettings(ctx) }
+    val ioScope = rememberCoroutineScope()
     var dismissed by remember { mutableStateOf(false) }
     val latestCrash = remember(dismissed) { CrashLogger.latestCrashFile(ctx) }
     if (dismissed || latestCrash == null || latestCrash.name == settings.lastViewedCrashFile) return
@@ -81,14 +86,18 @@ fun CrashAlertBanner() {
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    DiagnosticBundleExporter.exportToStream(ctx, out)
+            ioScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                            DiagnosticBundleExporter.exportToStream(ctx, out)
+                        }
+                    }
+                    Toast.makeText(ctx, "Đã lưu file log .zip", Toast.LENGTH_SHORT).show()
+                }.onFailure { ex ->
+                    CrashLogger.recordError("LogExport", "Save crash zip failed", ex)
+                    Toast.makeText(ctx, "Lỗi lưu log: ${ex.message}", Toast.LENGTH_SHORT).show()
                 }
-                Toast.makeText(ctx, "Đã lưu file log .zip", Toast.LENGTH_SHORT).show()
-            }.onFailure { ex ->
-                CrashLogger.recordError("LogExport", "Save crash zip failed", ex)
-                Toast.makeText(ctx, "Lỗi lưu log: ${ex.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -111,13 +120,15 @@ fun CrashAlertBanner() {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
-                runCatching {
-                    val zip = DiagnosticBundleExporter.createShareableZip(ctx)
-                    DiagnosticBundleExporter.shareZip(ctx, zip)
-                    settings.lastViewedCrashFile = latestCrash.name
-                    dismissed = true
-                }.onFailure {
-                    Toast.makeText(ctx, "Không tạo được file zip: ${it.message}", Toast.LENGTH_SHORT).show()
+                ioScope.launch {
+                    runCatching {
+                        val zip = withContext(Dispatchers.IO) { DiagnosticBundleExporter.createShareableZip(ctx) }
+                        DiagnosticBundleExporter.shareZip(ctx, zip)
+                        settings.lastViewedCrashFile = latestCrash.name
+                        dismissed = true
+                    }.onFailure {
+                        Toast.makeText(ctx, "Không tạo được file zip: ${it.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }) {
                 Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
@@ -148,25 +159,31 @@ fun CrashAlertBanner() {
 @Composable
 fun LimoPlayPreDriveCard(
     connected: Boolean,
+    externalRefreshTick: Int = 0,
     onOpenSettings: () -> Unit,
     onOpenCameras: () -> Unit
 ) {
     val ctx = LocalContext.current
     val settings = remember(ctx) { LimoPlaySettings(ctx) }
+    val ioScope = rememberCoroutineScope()
     var refreshTick by remember { mutableIntStateOf(0) }
-    val env = remember(refreshTick) { EnvironmentInspector.inspect(ctx) }
+    val env = remember(refreshTick, externalRefreshTick) { EnvironmentInspector.inspect(ctx) }
 
     val saveZipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    DiagnosticBundleExporter.exportToStream(ctx, out)
+            ioScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                            DiagnosticBundleExporter.exportToStream(ctx, out)
+                        }
+                    }
+                    Toast.makeText(ctx, "Đã xuất gói log chẩn đoán", Toast.LENGTH_SHORT).show()
+                }.onFailure { ex ->
+                    CrashLogger.recordError("LogExport", "SAF export failed", ex)
                 }
-                Toast.makeText(ctx, "Đã xuất gói log chẩn đoán", Toast.LENGTH_SHORT).show()
-            }.onFailure { ex ->
-                CrashLogger.recordError("LogExport", "SAF export failed", ex)
             }
         }
     }
@@ -231,12 +248,14 @@ fun LimoPlayPreDriveCard(
             }
 
             OutlinedButton(onClick = {
-                runCatching {
-                    val zip = DiagnosticBundleExporter.createShareableZip(ctx)
-                    DiagnosticBundleExporter.shareZip(ctx, zip)
-                }.onFailure {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                    saveZipLauncher.launch("limoplay-logs-$stamp.zip")
+                ioScope.launch {
+                    runCatching {
+                        val zip = withContext(Dispatchers.IO) { DiagnosticBundleExporter.createShareableZip(ctx) }
+                        DiagnosticBundleExporter.shareZip(ctx, zip)
+                    }.onFailure {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                        saveZipLauncher.launch("limoplay-logs-$stamp.zip")
+                    }
                 }
             }) {
                 Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
@@ -308,11 +327,16 @@ fun LimoPlaySettingsPage() {
             tick++
         }
     }
+    val ioScope = rememberCoroutineScope()
     val saveLogZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
-            runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use { DiagnosticBundleExporter.exportToStream(ctx, it) }
-                Toast.makeText(ctx, "Đã lưu file log chẩn đoán", Toast.LENGTH_SHORT).show()
+            ioScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openOutputStream(uri)?.use { DiagnosticBundleExporter.exportToStream(ctx, it) }
+                    }
+                    Toast.makeText(ctx, "Đã lưu file log chẩn đoán", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -484,11 +508,13 @@ fun LimoPlaySettingsPage() {
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
-                    runCatching {
-                        val zip = DiagnosticBundleExporter.createShareableZip(ctx)
-                        DiagnosticBundleExporter.shareZip(ctx, zip)
-                    }.onFailure {
-                        Toast.makeText(ctx, "Lỗi chia sẻ log: ${it.message}", Toast.LENGTH_SHORT).show()
+                    ioScope.launch {
+                        runCatching {
+                            val zip = withContext(Dispatchers.IO) { DiagnosticBundleExporter.createShareableZip(ctx) }
+                            DiagnosticBundleExporter.shareZip(ctx, zip)
+                        }.onFailure {
+                            Toast.makeText(ctx, "Lỗi chia sẻ log: ${it.message}", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }) {
                     Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
@@ -528,30 +554,39 @@ fun LimoPlayCamerasPage() {
     val ctx = LocalContext.current
     val settings = remember(ctx) { LimoPlaySettings(ctx) }
     val store = remember(ctx) { SpeedAlertStore(ctx) }
+    val ioScope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val points = remember(tick) { store.listAll(200) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val parsed = if (text.trimStart().startsWith("{")) SpeedAlertParser.parseGeoJson(text) else SpeedAlertParser.parseCsv(text)
-                val count = store.importPoints(parsed)
-                Toast.makeText(ctx, "Đã nhập $count điểm cảnh báo", Toast.LENGTH_SHORT).show()
-                tick++
-            }.onFailure { ex ->
-                CrashLogger.recordError("CameraImport", "Import failed", ex)
-                Toast.makeText(ctx, "Lỗi nhập file: ${ex.message}", Toast.LENGTH_SHORT).show()
+            ioScope.launch {
+                runCatching {
+                    val count = withContext(Dispatchers.IO) {
+                        val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                        val parsed = if (text.trimStart().startsWith("{")) SpeedAlertParser.parseGeoJson(text) else SpeedAlertParser.parseCsv(text)
+                        store.importPoints(parsed)
+                    }
+                    Toast.makeText(ctx, "Đã nhập $count điểm cảnh báo", Toast.LENGTH_SHORT).show()
+                    tick++
+                }.onFailure { ex ->
+                    CrashLogger.recordError("CameraImport", "Import failed", ex)
+                    Toast.makeText(ctx, "Lỗi nhập file: ${ex.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/geo+json")) { uri ->
         if (uri != null) {
-            runCatching {
-                val json = SpeedAlertParser.exportGeoJson(store.listAll(5000))
-                ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                Toast.makeText(ctx, "Đã xuất file GeoJSON", Toast.LENGTH_SHORT).show()
+            ioScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val json = SpeedAlertParser.exportGeoJson(store.listAll(5000))
+                        ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    }
+                    Toast.makeText(ctx, "Đã xuất file GeoJSON", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

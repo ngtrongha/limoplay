@@ -40,10 +40,13 @@ object DiagnosticBundleExporter {
 
         val diagLines = DiagLog.lines.value
         if (diagLines.isNotEmpty()) {
-            entries["connection.log"] = diagLines.joinToString("\n").toByteArray(Charsets.UTF_8)
+            entries["connection.log"] = diagLines.joinToString("\n") { DevLogRedactor.redact(it) }.toByteArray(Charsets.UTF_8)
         } else {
             val connFile = File(context.filesDir, "connection.log")
-            if (connFile.exists()) entries["connection.log"] = connFile.readBytes()
+            if (connFile.exists()) {
+                val redacted = connFile.readLines(Charsets.UTF_8).joinToString("\n") { DevLogRedactor.redact(it) }
+                entries["connection.log"] = redacted.toByteArray(Charsets.UTF_8)
+            }
         }
 
         CrashLogger.listCrashFiles(context).forEach { crashFile ->

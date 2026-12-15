@@ -215,6 +215,13 @@ class LaunchHostService : ILaunchHost.Stub {
     }
 
     override fun stop() {
+        display?.let { focusPhone(displayId); runCatching { it.release() } }
+        display = null
+        displayId = -1
+        if (slots.isEmpty()) releaseKeepAwakeFallback()
+    }
+
+    private fun releaseKeepAwakeFallback() {
         screenOffReceiver?.let { receiver ->
             receiverContext?.let { context -> runCatching { context.unregisterReceiver(receiver) } }
         }
@@ -222,9 +229,6 @@ class LaunchHostService : ILaunchHost.Stub {
         receiverContext = null
         displayWakeLock?.let { lock -> runCatching { if (lock.isHeld) lock.release() } }
         displayWakeLock = null
-        display?.let { focusPhone(displayId); runCatching { it.release() } }
-        display = null
-        displayId = -1
     }
 
     override fun destroy() {
@@ -323,13 +327,17 @@ class LaunchHostService : ILaunchHost.Stub {
 
     override fun stopSlot(slotId: Int) {
         val removed = slots.remove(slotId) ?: return
-        if (slots.isEmpty()) focusPhone(removed.displayId)
+        if (slots.isEmpty()) {
+            focusPhone(removed.displayId)
+            if (display == null) releaseKeepAwakeFallback()
+        }
         runCatching { removed.display.release() }
     }
 
     override fun stopAllSlots() {
         val keys = slots.keys.toList()
         keys.forEach { stopSlot(it) }
+        if (slots.isEmpty() && display == null) releaseKeepAwakeFallback()
     }
 
     // ---------------------------------------------------------------- privileged plumbing (reflection)

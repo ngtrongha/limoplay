@@ -1,5 +1,7 @@
 package com.personal.limoplay.banking
 
+import android.app.PendingIntent
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.personal.limoplay.diagnostics.EnvironmentInspector
@@ -19,12 +21,30 @@ class BankingModeTileService : TileService() {
         super.onClick()
         val env = EnvironmentInspector.inspect(this)
         if (env.developerOptionsEnabled || env.adbEnabled) {
-            BankingModeController.enterBankingSafeMode(this)
+            val res = BankingModeController.enterBankingSafeMode(this, launchSettingsIfManual = false)
+            if (res == BankingTransitionResult.OPENED_DEV_SETTINGS_MANUAL) {
+                launchAndCollapse(BankingModeController.developerSettingsIntent())
+            }
         } else {
-            BankingModeController.openFullModeSetup(this)
+            launchAndCollapse(BankingModeController.fullModeSetupIntent(this))
         }
         refreshTile()
         BankingModeWidgetProvider.refreshAll(this)
+    }
+
+    private fun launchAndCollapse(intent: android.content.Intent) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val pi = PendingIntent.getActivity(
+                this,
+                0,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            startActivityAndCollapse(pi)
+        } else {
+            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
+            startActivityAndCollapse(intent)
+        }
     }
 
     private fun refreshTile() {

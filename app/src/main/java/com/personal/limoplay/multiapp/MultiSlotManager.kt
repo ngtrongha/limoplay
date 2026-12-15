@@ -1,6 +1,8 @@
 package com.personal.limoplay.multiapp
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.Surface
 import com.personal.limoplay.diagnostics.CrashLogger
@@ -53,6 +55,7 @@ class MultiSlotModeController {
  */
 class MultiSlotManager(context: Context) {
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "LimoPlay-MultiSlot").apply { isDaemon = true }
     }
@@ -94,7 +97,7 @@ class MultiSlotManager(context: Context) {
             val host = ensureHost()
             if (host == null) {
                 modeController.onBinderDied()
-                onResult(-3)
+                mainHandler.post { onResult(-3) }
                 return@execute
             }
             val vdId = runCatching {
@@ -108,7 +111,7 @@ class MultiSlotManager(context: Context) {
             } else {
                 activeDisplayIds.remove(slotId)
             }
-            onResult(vdId)
+            mainHandler.post { onResult(vdId) }
         }
     }
 

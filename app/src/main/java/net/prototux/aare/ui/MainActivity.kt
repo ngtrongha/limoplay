@@ -287,6 +287,7 @@ private fun Home() {
                 item {
                     com.personal.limoplay.phone.LimoPlayPreDriveCard(
                         connected = state.connected,
+                        externalRefreshTick = refresh,
                         onOpenSettings = { page = Page.LIMO_SETTINGS },
                         onOpenCameras = { page = Page.LIMO_CAMERAS }
                     )

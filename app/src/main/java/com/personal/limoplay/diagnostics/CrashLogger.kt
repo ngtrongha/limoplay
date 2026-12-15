@@ -118,7 +118,7 @@ object CrashLogger {
             runCatching {
                 val header = "Device: ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
                 s.writeCrash(thread.name, throwable, header)
-                DiagLog.add("FATAL [${thread.name}]: ${throwable.javaClass.simpleName}: ${throwable.message}")
+                DiagLog.add(DevLogRedactor.redact("FATAL [${thread.name}]: ${throwable.javaClass.simpleName}: ${throwable.message}"))
             }
             previous?.uncaughtException(thread, throwable)
         }
@@ -128,7 +128,7 @@ object CrashLogger {
     fun recordError(tag: String, message: String, throwable: Throwable? = null) {
         runCatching {
             store?.recordError(tag, message, throwable)
-            DiagLog.add("ERR [$tag] $message${throwable?.message?.let { ": $it" }.orEmpty()}")
+            DiagLog.add(DevLogRedactor.redact("ERR [$tag] $message${throwable?.message?.let { ": $it" }.orEmpty()}"))
         }
     }
 

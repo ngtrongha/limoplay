@@ -14,6 +14,7 @@ import java.util.Locale
 class VoiceAlertPlayer(context: Context) {
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
+    private var toneGenerator: ToneGenerator? = null
     @Volatile
     private var ttsReady = false
 
@@ -42,7 +43,7 @@ class VoiceAlertPlayer(context: Context) {
 
     private fun playFallbackBeep() {
         runCatching {
-            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+            val tg = toneGenerator ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75).also { toneGenerator = it }
             tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 220)
         }
     }
@@ -52,6 +53,8 @@ class VoiceAlertPlayer(context: Context) {
             tts?.stop()
             tts?.shutdown()
         }
+        runCatching { toneGenerator?.release() }
+        toneGenerator = null
         tts = null
         ttsReady = false
     }

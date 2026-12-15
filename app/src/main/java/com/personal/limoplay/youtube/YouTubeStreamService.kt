@@ -53,6 +53,7 @@ object YouTubeStreamService {
             extractor.fetchPage()
             extractor.initialPage.items
                 .filterIsInstance<StreamInfoItem>()
+                .distinctBy { it.url }
                 .take(20)
                 .map { item ->
                     YouTubeItem(
@@ -95,6 +96,7 @@ object YouTubeStreamService {
                 val selected = options.lastOrNull { it.heightPx <= preferredHeight } ?: options.first()
                 val related = info.relatedItems
                     .filterIsInstance<StreamInfoItem>()
+                    .distinctBy { it.url }
                     .take(12)
                     .map { item ->
                         YouTubeItem(

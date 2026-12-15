@@ -12,6 +12,7 @@ import com.personal.limoplay.diagnostics.CrashLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +55,8 @@ class YouTubePlayerController(context: Context) {
     private var player: ExoPlayer? = null
     private var attachedSurface: Surface? = null
     private var lastResolved: ResolvedYouTubeStream? = null
+    @Volatile
+    private var released = false
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
@@ -95,11 +98,19 @@ class YouTubePlayerController(context: Context) {
     }
 
     fun attachSurface(surface: Surface?) {
+        if (released) return
         attachedSurface = surface
         player?.setVideoSurface(surface)
     }
 
+    fun detachSurface(surface: Surface?) {
+        if (surface != null && attachedSurface !== surface) return
+        attachedSurface = null
+        player?.setVideoSurface(null)
+    }
+
     fun search(query: String) {
+        if (released) return
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -108,7 +119,9 @@ class YouTubePlayerController(context: Context) {
         }
         _state.value = _state.value.copy(isLoading = true, errorMessage = null)
         scope.launch {
-            YouTubeStreamService.search(trimmed).fold(
+            val result = YouTubeStreamService.search(trimmed)
+            if (released) return@launch
+            result.fold(
                 onSuccess = { items ->
                     _state.value = _state.value.copy(
                         isLoading = false,
@@ -127,9 +140,12 @@ class YouTubePlayerController(context: Context) {
     }
 
     fun playUrl(url: String, preferredHeight: Int = _state.value.activeHeightPx) {
+        if (released) return
         _state.value = _state.value.copy(isLoading = true, errorMessage = null)
         scope.launch {
-            YouTubeStreamService.resolveVideo(url, preferredHeight).fold(
+            val result = YouTubeStreamService.resolveVideo(url, preferredHeight)
+            if (released) return@launch
+            result.fold(
                 onSuccess = { resolved ->
                     lastResolved = resolved
                     val item = YouTubeItem(resolved.url, resolved.title, resolved.uploader, resolved.durationSec)
@@ -196,6 +212,8 @@ class YouTubePlayerController(context: Context) {
     }
 
     fun release() {
+        released = true
+        scope.cancel()
         player?.setVideoSurface(null)
         player?.release()
         player = null

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -221,13 +222,15 @@ fun MapLibreCarView(
                 quickPins.forEach { (label, type, limit) ->
                     Box(
                         modifier = Modifier
+                            .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(tokens.radii.badge))
                             .background(tokens.palette.raisedSurface)
                             .clickable {
                                 actions.pinAlertPoint(type, limit)
                                 pinMenuOpen = false
                             }
-                            .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm)
+                            .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.sm),
+                        contentAlignment = Alignment.CenterStart
                     ) {
                         Text(label, style = tokens.type.meta, color = tokens.palette.textPrimary)
                     }

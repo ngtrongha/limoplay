@@ -98,7 +98,7 @@ fun YouTubeCarScreen(
                             }
                             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
                             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                controller.attachSurface(null)
+                                controller.detachSurface(activeSurface)
                                 activeSurface?.release()
                                 activeSurface = null
                                 return true
@@ -324,7 +324,7 @@ fun YouTubeCarScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
+                                .height(44.dp)
                                 .clip(RoundedCornerShape(tokens.radii.badge))
                                 .background(if (selected) tokens.palette.accent else tokens.palette.raisedSurface)
                                 .clickable { activeTab = tab },
@@ -385,8 +385,8 @@ fun YouTubeCarScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { controller.attachSurface(null) }
+    DisposableEffect(controller) {
+        onDispose { controller.detachSurface(null) }
     }
 }
 

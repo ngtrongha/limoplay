@@ -50,15 +50,29 @@ class BankingModeWidgetProvider : AppWidgetProvider() {
                     R.id.widget_status,
                     if (devOn) "Dev ON · Chạm để TẮT" else "An toàn · Dev OFF"
                 )
-                val clickIntent = Intent(context, BankingModeWidgetProvider::class.java).apply {
-                    action = ACTION_TOGGLE_BANKING
+                val pi = if (devOn && BankingModeController.hasWriteSecureSettings(context)) {
+                    val clickIntent = Intent(context, BankingModeWidgetProvider::class.java).apply {
+                        action = ACTION_TOGGLE_BANKING
+                    }
+                    PendingIntent.getBroadcast(
+                        context,
+                        widgetId,
+                        clickIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    val targetIntent = if (devOn) {
+                        BankingModeController.developerSettingsIntent()
+                    } else {
+                        BankingModeController.fullModeSetupIntent(context)
+                    }
+                    PendingIntent.getActivity(
+                        context,
+                        widgetId,
+                        targetIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
                 }
-                val pi = PendingIntent.getBroadcast(
-                    context,
-                    widgetId,
-                    clickIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
                 setOnClickPendingIntent(R.id.widget_root, pi)
             }
             mgr.updateAppWidget(widgetId, views)

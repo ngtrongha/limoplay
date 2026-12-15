@@ -680,8 +680,10 @@ class CarSession(
     private fun videoListener(rightHandDrive: Boolean) = object : VideoChannel.Listener {
         override fun chooseConfiguration(configs: List<VideoConfiguration>, preferred: List<Int>): Int {
             offeredVideo = configs
-            return chooseVideo(configs, preferred, vehicleOverride?.maxHeight ?: settings.maxVideoHeight,
-                vehicleOverride?.prefer60fps ?: settings.prefer60fps, videoType(videoCodec), vehicleOverride?.videoResolutions)
+            val limo = com.personal.limoplay.settings.LimoPlaySettings(context)
+            val maxH = minOf(vehicleOverride?.maxHeight ?: settings.maxVideoHeight, limo.videoQualityPreset.heightPx)
+            val prefer60 = vehicleOverride?.prefer60fps ?: (settings.prefer60fps && limo.videoQualityPreset.fps >= 60)
+            return chooseVideo(configs, preferred, maxH, prefer60, videoType(videoCodec), vehicleOverride?.videoResolutions)
         }
 
         override fun onVideoStart(index: Int, config: VideoConfiguration) {
