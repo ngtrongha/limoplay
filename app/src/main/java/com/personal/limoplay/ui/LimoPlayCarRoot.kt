@@ -2,6 +2,7 @@ package com.personal.limoplay.ui
 
 import android.content.Context
 import android.content.IntentFilter
+import android.location.Location
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -23,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,6 +104,10 @@ fun LimoPlayCarRoot(
     var wifiOn by remember { mutableStateOf(isWifiConnected(context)) }
     var alertState by remember { mutableStateOf(SpeedAlertState()) }
     var localNotice by remember { mutableStateOf<String?>(null) }
+    val sessionStartMs = remember { System.currentTimeMillis() }
+    var tripDurationMin by remember { mutableIntStateOf(0) }
+    var tripDistanceMeters by remember { mutableFloatStateOf(0f) }
+    var lastTripLoc by remember { mutableStateOf<Location?>(null) }
 
     // Sync Shizuku availability -> SAFE_MODE / FULL_MODE
     LaunchedEffect(privState.shizukuReady) {
@@ -126,11 +132,21 @@ fun LimoPlayCarRoot(
             clockText = formatClockNow()
             batteryPct = readBatteryPercent(context)
             wifiOn = isWifiConnected(context)
+            tripDurationMin = ((System.currentTimeMillis() - sessionStartMs) / 60_000L).toInt().coerceAtLeast(0)
             delay(15_000L)
         }
     }
 
     val carLocation = runtime.carLocation
+    LaunchedEffect(carLocation) {
+        if (carLocation != null) {
+            val delta = lastTripLoc?.distanceTo(carLocation) ?: 0f
+            if (delta in 1f..500f) {
+                tripDistanceMeters += delta
+            }
+            lastTripLoc = carLocation
+        }
+    }
     val speedKmh = remember(carData.speed, carLocation) {
         val fromCar = carData.speed?.value?.metersPerSecond?.times(3.6f)?.roundToInt()
         val fromLoc = if (carLocation != null && carLocation.hasSpeed()) (carLocation.speed * 3.6f).roundToInt() else null
@@ -274,7 +290,7 @@ fun LimoPlayCarRoot(
     }
 
     val activeTitle = if (ytState.currentUrl != null) ytState.currentTitle else runtime.ui.nowPlaying?.title ?: "Chưa phát nhạc"
-    val activeArtist = if (ytState.currentUrl != null) ytState.currentUploader else runtime.ui.nowPlaying?.artist ?: "LimoPlay"
+    val activeArtist = if (ytState.currentUrl != null) ytState.currentUploader else runtime.ui.nowPlaying?.subtitle ?: "LimoPlay"
     val activePlaying = if (ytState.currentUrl != null) ytState.isPlaying else (runtime.ui.nowPlaying?.playing == true)
 
     val uiState = LimoCarUiState(
@@ -289,10 +305,10 @@ fun LimoPlayCarRoot(
         isOverSpeed = alertState.isOverSpeed,
         nearestCameraLabel = alertState.nearestCamera?.label,
         nearestCameraDistM = alertState.distanceToCameraM,
-        tripDistanceKm = runtime.ui.trip?.distanceMeters?.div(1000f) ?: 0f,
-        tripDurationMin = (runtime.ui.trip?.elapsedSeconds?.div(60) ?: 0).toInt(),
-        weatherTempC = runtime.ui.weather?.temperatureC?.roundToInt(),
-        weatherCondition = runtime.ui.weather?.condition,
+        tripDistanceKm = tripDistanceMeters / 1000f,
+        tripDurationMin = tripDurationMin,
+        weatherTempC = runtime.ui.weather?.temperature,
+        weatherCondition = runtime.ui.weather?.let { wmoWeatherLabel(it.code) },
         showWeather = settings.showWeather,
         clockText = clockText,
         batteryPercent = batteryPct,
@@ -547,4 +563,14 @@ private fun isWifiConnected(context: Context): Boolean {
     val net = cm.activeNetwork ?: return false
     val caps = cm.getNetworkCapabilities(net) ?: return false
     return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+}
+
+private fun wmoWeatherLabel(code: Int): String = when (code) {
+    0 -> "Trời quang"
+    1, 2, 3 -> "Có mây"
+    45, 48 -> "Sương mù"
+    in 51..67, in 80..82 -> "Có mưa"
+    in 71..77, 85, 86 -> "Tuyết"
+    in 95..99 -> "Mưa dông"
+    else -> "Ổn định"
 }
