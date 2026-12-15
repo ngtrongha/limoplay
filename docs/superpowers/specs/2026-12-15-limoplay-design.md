@@ -160,9 +160,9 @@ Trước khi chốt thiết kế, 3 hướng kiến trúc đã được phân t�
   - Tạo 1 đến 4 `VirtualDisplay` thông qua Shizuku (`shell` UID) với các cờ `VIRTUAL_DISPLAY_FLAG_PUBLIC | VIRTUAL_DISPLAY_FLAG_OWN_FOCUS | VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH`.
   - Kích thước mỗi `VirtualDisplay` khớp đúng tỷ lệ điểm ảnh của ô tương ứng trong bố cục (ví dụ trên canvas `1280×720` sau khi trừ Dock trái `72px` còn `1208×720`: bố cục `SPLIT_65_35` tạo Ô 1 = `785×720` và Ô 2 = `423×720`), kèm DPI hạ nhẹ (180–220 dpi) để giao diện app điện thoại hiển thị thoáng, không bị chữ quá to trên màn 10.1".
   - Chặn Android 17 / HyperOS 4 tắt màn hình ảo bằng `WakeLock` từng phần, vòng giữ khung hình sống và lớp phủ đen OLED.
-- **OpenGL ES 3.0 Compositor (`CarFrameCompositor`):**
-  - Nhận đầu ra của từng `VirtualDisplay` qua `SurfaceTexture` (`GL_TEXTURE_EXTERNAL_OES`).
-  - Vẽ ghép tất cả các ô đang hoạt động + 1 texture lớp **Overlay Compose** (thanh Dock cố định + viền bo góc + khung Bảng lái VIP nếu đang ở chế độ VIP 3 thẻ) lên chung 1 `EGLSurface` nối trực tiếp với `MediaCodec` H.264 (`4–6 Mbps`, `30 fps`, I-frame interval `1–2s` để chống đứng hình).
+- **Ghép khung hình đa ô bằng `ILaunchHost` Multi-Slot + `TextureView` HWUI:**
+  - Mở rộng `ILaunchHost.aidl` và `LaunchHostService.kt` để quản lý đồng thời tối đa 4 `VirtualDisplay` (`ConcurrentHashMap<Int, SlotDisplay>`) trong cùng 1 tiến trình Shizuku `UserService`, hỗ trợ cảm ứng đa điểm theo từng `slotId`.
+  - Mỗi ô ứng dụng hiển thị qua `MultiAppSlotView` (`TextureView` bo góc chuẩn HWUI) lồng trực tiếp bên trong `ProjectionDisplay` / `LimoPlayCarRoot`, kế thừa trọn vẹn `CarSession`, `VideoWatch`, `BitrateController`, `CarPreviewActivity` và `ShellContext` Android 17 của AARE.
 - **Định tuyến cảm ứng đa điểm (`TouchRouter`):**
   - Quy đổi tọa độ chuẩn hóa từ AAP `TouchEvent` sang tọa độ pixel trên canvas `(cx, cy)`.
   - Kiểm tra hit-test theo thứ tự ưu tiên: (1) Popup/App Drawer/Dock Overlay → chuyển vào `Presentation` nội bộ; (2) Ô ứng dụng `slot[i]` chứa `(cx, cy)` → chuẩn hóa lại `lx = (cx - slot.left) * slot.vdWidth / slot.width`, `ly = (cy - slot.top) * slot.vdHeight / slot.height`, đóng gói đầy đủ `ACTION_DOWN / MOVE / UP / POINTER_DOWN / POINTER_UP` gắn `MotionEvent.setDisplayId(slot.displayId)` rồi tiêm bất đồng bộ qua Binder `IInputManager.injectInputEvent(..., INJECT_INPUT_EVENT_MODE_ASYNC)`.
@@ -218,6 +218,11 @@ Toàn bộ UI màn hình xe tách biệt hoàn toàn khỏi tầng USB/AAP/Shizu
 4. **Quản lý dữ liệu cảnh báo giao thông & Cài đặt cá nhân hóa:**
    - Import/Export file điểm cảnh báo (`GeoJSON` / `CSV`), xem/sửa/xóa các điểm tự ghim, chỉnh ngưỡng cảnh báo tốc độ (+0/+5 km/h) và khoảng cách báo camera (300m/500m).
    - Nhập biển số Limo Green (chữ số + màu trắng/vàng), chọn ảnh xe & ảnh nền, chọn app mặc định từng ô, cấu hình video (`720p@30fps` mặc định / `1080p@30fps`, bitrate `4–6 Mbps`), chọn chế độ Sáng/Tối (Theo xe / Theo giờ / Thủ công).
+
+### 5.6. Cơ chế thu thập & xuất file log lỗi (Crash & Diagnostic Log Exporter)
+- **Bắt lỗi toàn cục (`CrashLogger`):** Cài đặt `Thread.setDefaultUncaughtExceptionHandler` ngay trong `AareApp.onCreate()` để lưu stacktrace vào `filesDir/crashes/crash-<timestamp>.log` (giữ tối đa 10 file gần nhất) trước khi chuyển tiếp cho hệ thống; đồng thời cung cấp `CrashLogger.recordError(tag, msg, throwable)` ghi ring buffer `errors.log` cho mọi lỗi bắt được trong lúc chạy (Shizuku ngắt, `NewPipeExtractor` lỗi, `MapLibre` lỗi tải style, `SecurityException`…).
+- **Đóng gói 1 chạm thành file `.zip` (`DiagnosticBundleExporter`):** Gom `summary.txt` (thông số HyperOS 4 / Android 17, `SpikeDiagnostics`, cấu hình không nhạy cảm), thư mục `crashes/`, `connection.log` (`DiagLog`), `devlog.txt` (`DevLog`), và 800 dòng `logcat` mới nhất (đã che thông tin nhạy cảm qua `LogRedactor`).
+- **Chia sẻ & lưu trữ:** Hỗ trợ **Chia sẻ trực tiếp** qua `FileProvider` (`${applicationId}.fileprovider` + `Intent.ACTION_SEND`) hoặc **Lưu về máy** qua SAF (`CreateDocument("application/zip")`), kèm banner cảnh báo ngay trên màn hình chính khi phát hiện có file crash từ phiên trước.
 
 ---
 
