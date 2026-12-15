@@ -34,6 +34,19 @@ class LimoPlayManifestAndConfigTest {
     }
 
     @Test
+    fun manifestDoesNotDeclareTemplateRendererPermission() {
+        val xml = readManifest()
+        val declaresTemplateRenderer = Regex(
+            "<permission\\b[^>]*android\\.car\\.permission\\.TEMPLATE_RENDERER",
+            RegexOption.DOT_MATCHES_ALL
+        ).containsMatchIn(xml)
+        assertFalse(
+            "Declaring <permission TEMPLATE_RENDERER> causes INSTALL_FAILED_DUPLICATE_PERMISSION (-112) on HyperOS",
+            declaresTemplateRenderer
+        )
+    }
+
+    @Test
     fun manifestUsesDynamicProviderAuthorities() {
         val xml = readManifest()
         assertFalse("Hardcoded AARE authority conflicts with parallel installs", xml.contains("android:authorities=\"net.prototux.aare.car\""))

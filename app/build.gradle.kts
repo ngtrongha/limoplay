@@ -25,6 +25,9 @@ android {
         providers.gradleProperty("versionName").orNull?.let { versionName = it }
         // Upstream AARE update check is disabled by default for LimoPlay.
         buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("limoplay.updateCheck").orNull == "true").toString())
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
