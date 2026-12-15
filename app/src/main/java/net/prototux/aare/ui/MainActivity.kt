@@ -1134,7 +1134,6 @@ private fun CarScreenSettings(settings: Settings, refresh: Int) {
         }
     }
     @Suppress("UNUSED_EXPRESSION") refresh
-    val touch = Capability.ACCESSIBILITY_TOUCH.granted(ctx)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Section(stringResource(R.string.setup_section_look)) {
             StyleChoices(
@@ -1238,9 +1237,6 @@ private fun CarScreenSettings(settings: Settings, refresh: Int) {
                 phoneScreen = it; settings.phoneScreen = it
             }
             if (phoneScreen) {
-                Check(stringResource(R.string.phone_check_touch_title), stringResource(R.string.phone_check_touch_subtitle), touch) {
-                    ctx.openFix(Capability.ACCESSIBILITY_TOUCH)
-                }
                 Text(stringResource(R.string.phone_hint_touch_capture),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

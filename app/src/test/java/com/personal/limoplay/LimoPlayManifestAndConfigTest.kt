@@ -47,5 +47,24 @@ class LimoPlayManifestAndConfigTest {
         assertTrue(xml.contains("android.permission.ACCESS_LOCAL_NETWORK"))
         assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"))
         assertTrue(xml.contains("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"))
+        assertTrue(xml.contains("android.permission.WRITE_SECURE_SETTINGS"))
+    }
+
+    @Test
+    fun uiNeverPromptsToEnableAccessibility() {
+        val mainCandidates = listOf(
+            File("src/main/java/net/prototux/aare/ui/MainActivity.kt"),
+            File("app/src/main/java/net/prototux/aare/ui/MainActivity.kt")
+        )
+        val mirrorCandidates = listOf(
+            File("src/main/java/net/prototux/aare/mirror/MirrorScreen.kt"),
+            File("app/src/main/java/net/prototux/aare/mirror/MirrorScreen.kt")
+        )
+        val mainActivity = mainCandidates.first { it.exists() }.readText(Charsets.UTF_8)
+        val mirrorScreen = mirrorCandidates.first { it.exists() }.readText(Charsets.UTF_8)
+
+        assertFalse(mainActivity.contains("Capability.ACCESSIBILITY_TOUCH"))
+        assertFalse(mirrorScreen.contains("mirror_need_accessibility"))
+        assertFalse(mirrorScreen.contains("mirror_driving_no_accessibility"))
     }
 }
