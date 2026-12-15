@@ -274,5 +274,33 @@
         <receiver
             android:name=".service.TrustReceiver"
             android:exported="false" />
+
+        <activity
+            android:name="com.personal.limoplay.phone.OledDimmerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
+        <service
+            android:name="com.personal.limoplay.banking.BankingModeTileService"
+            android:exported="true"
+            android:label="LimoPlay Ngân hàng"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name="com.personal.limoplay.banking.BankingModeWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/banking_mode_widget_info" />
+        </receiver>
     </application>
 </manifest>

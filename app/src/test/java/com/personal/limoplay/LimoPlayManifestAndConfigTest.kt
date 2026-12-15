@@ -39,6 +39,10 @@ class LimoPlayManifestAndConfigTest {
         assertFalse("Hardcoded AARE authority conflicts with parallel installs", xml.contains("android:authorities=\"net.prototux.aare.car\""))
         assertTrue(xml.contains("android:authorities=\"\${applicationId}.car\""))
         assertTrue(xml.contains("android:authorities=\"\${applicationId}.shizuku\""))
+        assertTrue(xml.contains("android:authorities=\"\${applicationId}.fileprovider\""))
+        assertTrue(xml.contains("com.personal.limoplay.phone.OledDimmerActivity"))
+        assertTrue(xml.contains("com.personal.limoplay.banking.BankingModeTileService"))
+        assertTrue(xml.contains("com.personal.limoplay.banking.BankingModeWidgetProvider"))
     }
 
     @Test

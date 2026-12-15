@@ -1353,4 +1353,8 @@
     <string name="visualizer_art_background">Album art in the background</string>
     <string name="visualizer_art_background_subtitle">The album art, faded, behind now playing and the full-screen visualizer.</string>
     <string name="setup_switch_visualizer_full_screen">Full-screen visualizer (while moving, needs Passenger mode)</string>
+    <string name="limo_page_settings_title">LimoPlay Cockpit &amp; Logs</string>
+    <string name="limo_page_settings_subtitle">VinFast Limo Green plate, dashboard, video quality &amp; log export</string>
+    <string name="limo_page_cameras_title">Speed &amp; Camera Alerts</string>
+    <string name="limo_page_cameras_subtitle">Import GeoJSON/CSV, speed offset &amp; pinned cameras</string>
 </resources>

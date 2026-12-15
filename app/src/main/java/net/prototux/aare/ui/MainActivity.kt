@@ -232,6 +232,8 @@ class MainActivity : ComponentActivity() {
 /** The settings pages, Android Auto style: one per topic, opened from the home page. */
 private enum class Page(val titleRes: Int, val subtitleRes: Int, val icon: ImageVector, val parent: Page? = null) {
     CAR_SCREEN(R.string.setup_page_car_screen_title, R.string.setup_page_car_screen_subtitle, Icons.Rounded.Dashboard),
+    LIMO_SETTINGS(R.string.limo_page_settings_title, R.string.limo_page_settings_subtitle, Icons.Rounded.DirectionsCar),
+    LIMO_CAMERAS(R.string.limo_page_cameras_title, R.string.limo_page_cameras_subtitle, Icons.Rounded.Speed),
     APPS(R.string.setup_page_apps_title, R.string.setup_page_apps_subtitle, Icons.Rounded.Apps),
     ASSISTANT(R.string.assistant_settings_title, R.string.assistant_page_subtitle, Icons.Rounded.Mic),
     MESSAGES(R.string.msg_settings_title, R.string.msg_page_subtitle, Icons.Rounded.Forum),
@@ -277,9 +279,17 @@ private fun Home() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item { Header() }
+                item { com.personal.limoplay.phone.CrashAlertBanner() }
                 item { UpdateBanner() }
                 item { CertificateExpiryBanner() }
                 item { StatusCard(state) }
+                item {
+                    com.personal.limoplay.phone.LimoPlayPreDriveCard(
+                        connected = state.connected,
+                        onOpenSettings = { page = Page.LIMO_SETTINGS },
+                        onOpenCameras = { page = Page.LIMO_CAMERAS }
+                    )
+                }
                 item { Setup(state, refresh, { refresh++ }) { page = it } }
                 item {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -304,6 +314,8 @@ private fun Home() {
                             item { CarScreenSettings(settings, refresh) }
                             item { TouchCalibrationCard() }
                         }
+                        Page.LIMO_SETTINGS -> item { com.personal.limoplay.phone.LimoPlaySettingsPage() }
+                        Page.LIMO_CAMERAS -> item { com.personal.limoplay.phone.LimoPlayCamerasPage() }
                         Page.APPS -> item { AppsCard(settings) }
                         Page.ASSISTANT -> item { AssistantCard(settings) }
                         Page.MESSAGES -> item { MessageSettings(settings, refresh) }
