@@ -78,7 +78,7 @@ Trước khi chốt thiết kế, 3 hướng kiến trúc đã được phân t�
   - Để Shizuku (`shell` UID) gọi `IInputManager.injectInputEvent` thành công trên HyperOS 4 CN, người dùng cần bật 1 lần mục `USB Debugging (Security Settings)` (yêu cầu đăng nhập Mi Account và lắp SIM).
   - HyperOS đóng băng nền gắt → cần bật `Autostart` + đặt pin `No restrictions` cho LimoPlay.
 - **Chặn App Ngân hàng & VNeID (Thông tư 77/2025/TT-NHNN hiệu lực 01/03/2026):**
-  - Tuyệt đối **không dùng Accessibility Service** trong toàn bộ dự án.
+  - Tuyệt đối **không khai báo và không dùng Accessibility Service** trong toàn bộ dự án (khi nhập mã nguồn từ `prototux/AARE` phải **xóa hẳn** khai báo `<service android:name=".mirror.MirrorTouchService">` có `BIND_ACCESSIBILITY_SERVICE` trong `AndroidManifest.xml`, đồng thời đổi `android:authorities` của `CarControlProvider` sang `${applicationId}.car` và tắt `UPDATE_CHECK` upstream).
   - Mọi tính năng `FULL_MODE` đều tùy chọn bật/tắt; tắt Developer Options thì app lập tức vận hành sạch ở `SAFE_MODE`.
 
 ### Nền tảng phát triển & CI/CD
@@ -171,22 +171,35 @@ Trước khi chốt thiết kế, 3 hướng kiến trúc đã được phân t�
   - Dùng lệnh/Binder qua Shizuku (`am start --display <id> -n <pkg>/<activity>`) để mở ứng dụng đích vào đúng ô; bỏ qua lỗi một số app khóa DRM (`FLAG_SECURE` như Netflix có thể hiển thị màn đen — ghi nhận rõ là giới hạn hệ điều hành Android).
   - Lưu danh sách app yêu thích và cấu hình app theo từng bố cục trong `DataStore` để lần cắm xe sau tự khôi phục.
 
-### 5.4. Giao diện trên màn hình xe (Car UI)
-- **Thanh Dock cố định bên trái (~72dp, gần tài xế nhất):**
-  - Giờ hiện tại + chấm màu báo chế độ (`Xanh lá = Sạch`, `Vàng hổ phách = Full`).
-  - Nút **Home** (về Bảng lái đang chọn).
-  - Nút **Chia màn hình** (chuyển nhanh 5 bố cục: `1 ô Full`, `2 ô 65/35`, `2 ô 50/50`, `3 ô (1 lớn + 2 nhỏ)`, `4 ô 2×2` — giữ nguyên các app đang mở).
-  - Nút **App Drawer** (mở bảng chọn ứng dụng gán nhanh vào từng ô ở `FULL_MODE`, hoặc chuyển nhanh Bảng lái / YouTube / MapLibre ở `SAFE_MODE`).
-  - Nút **Back** (gửi `KEYCODE_BACK` tới ô được chạm gần nhất).
-  - Nút chuyển nhanh **Sáng / Tối**.
-- **3 Bảng lái VIP tinh tuyển (dùng được ở cả `SAFE_MODE` và `FULL_MODE`):**
-  1. **VIP Showroom Limo Green (3 thẻ kính mờ — mặc định):**
-     - *Thẻ trái (~28%):* Ảnh xe **VinFast Limo Green** nền trong suốt (có sẵn mặc định + cho phép chọn ảnh riêng từ máy), **Biển số dài Việt Nam tùy biến** (nhập tự do, chọn biển trắng/vàng + cờ VN), tốc độ thực (ưu tiên AAP Vehicle Speed, fallback GPS điện thoại) + biển giới hạn tốc độ hiện tại từ `SpeedAlertEngine`, thời tiết (Open-Meteo theo GPS, tắt được).
-     - *Thẻ giữa (~36%):* Ở `SAFE_MODE` hiển thị trình phát YouTube Native / Media Card; ở `FULL_MODE` là **ô app tự chọn** (YouTube, ReVanced, Spotify, Zing MP3…).
-     - *Thẻ phải (~36%):* Ở `SAFE_MODE` hiển thị bản đồ **MapLibre + cảnh báo tốc độ/camera** (kèm nút 1 chạm Ghim điểm); ở `FULL_MODE` là **ô Bản đồ tự chọn** (Vietmap Live, GSpeed, Google Maps).
-     - *Tự chuyển giao diện:* Sáng (White Studio) 06:00–18:00 và Tối (Obsidian chống chói) 18:00–06:00, hoặc tự đồng bộ theo tín hiệu `NightMode` từ đầu màn Limo Green.
-  2. **Minimal Luxury:** Nền tối đen – vàng champagne, bản đồ lớn 65% + cụm đồng hồ tốc độ/biển cảnh báo và thẻ điều khiển nhạc 35%.
-  3. **Map HUD:** Bản đồ tràn viền 100% vùng nội dung + 2 cụm tròn tốc độ/giới hạn tốc độ & giờ nổi bán trong suốt (1 chạm ẩn/hiện) + nút ghim camera.
+### 5.4. Giao diện trên màn hình xe (Car UI) & Kiến trúc UI mở rộng dạng Plugin
+
+#### Định hướng thiết kế (`unslop` Direction)
+- **Tính cách:** Điềm tĩnh, chuẩn xác, ấm nhẹ ban ngày — sâu dịu, chống chói ban đêm.
+- **Chất liệu (World):** Ánh sáng kính lái xe điện đô thị; toàn bộ khung viền, nút bấm, chữ và thanh Dock giữ trung tính tĩnh lặng (*quiet chrome*), chỉ dùng viền hairline `8%`, **không dùng viền neon, gradient tím/đa sắc hay bóng phát sáng màu**.
+- **Điểm nhấn (Moments):** Chỉ 2 vùng mang màu sắc & chất liệu giàu chi tiết: **(1) Hình xe VinFast Limo Green + biển số Việt Nam** ở thẻ trái, và **(2) Bản đồ sống 60fps / Video đang phát**.
+- **Dấu ấn riêng (Signature):** Biển số Việt Nam đóng khung sắc nét + 1 chấm trạng thái chế độ duy nhất ở góc phải thanh Dock (`xanh lá = Sạch` / `hổ phách = Full`) + biển giới hạn tốc độ chỉ đổi đỏ khi vượt ngưỡng.
+- **Quy chuẩn công thái học ô tô 10.1":** Lưới khoảng cách chuẩn `4dp` (`4, 8, 12, 16, 20, 24`), vùng chạm tối thiểu `44–48dp`, bo góc lồng nhau (`inner = outer - padding`, ví dụ thẻ ngoài `20dp` - padding `12dp` → khung con `8dp`; Dock ngoài `18dp` - padding `8dp` → nút `10dp`), tương phản chữ `≥ 4.5:1` cho cả chế độ Ngày (**Warm Light**) và Đêm (**Graphite Dark**), dùng `tabular-nums` cho tốc độ/giờ/quãng đường, không lặp giờ ở 2 nơi, và 1 đường cong chuyển động duy nhất `cubic-bezier(0.22, 1, 0.36, 1)`.
+
+#### Kiến trúc UI 4 lớp mở rộng (dễ bổ sung Bảng lái / Widget về sau)
+Toàn bộ UI màn hình xe tách biệt hoàn toàn khỏi tầng USB/AAP/Shizuku qua 1 luồng trạng thái bất biến `CarUiState`:
+1. **`CarThemeTokens`:** Bộ màu trung tính Ngày/Đêm, thang spacing `4dp`, nested radius, typography `tabular-nums`, đường cong motion duy nhất. Thêm bảng màu mới chỉ cần khai báo 1 `CarPalette`.
+2. **`DashboardLayoutSpec` & `SlotRect`:** Mọi Bảng lái và bố cục chia màn hình đều khai báo tọa độ vùng hiển thị chuẩn hóa (`0f..1f`) và vị trí thanh Dock (`BOTTOM_DOCK` mặc định theo ảnh mẫu, hoặc `LEFT_DOCK` tùy chọn trong cài đặt). `CarFrameCompositor` (OpenGL ES) và `TouchRouter` đọc trực tiếp từ `List<SlotRect>` nên không bao giờ phải sửa tầng lõi khi thêm bố cục mới.
+3. **`DashboardRegistry` & `WidgetRegistry` (Plugin):** Mỗi Bảng lái là 1 file Kotlin implement `CarDashboardPlugin` (`id`, `name`, `slotSpecs`, `@Composable OverlayContent(state, actions)`); mỗi Widget nhỏ (Xe Limo Green, Biển số, Tốc độ & Biển giới hạn, Hành trình Trip, Thời tiết, Mini Media Player…) là 1 `@Composable` độc lập. Trong `FULL_MODE`, lớp Compose Overlay vẽ nền + thẻ trái + thanh Dock và **đục lỗ trong suốt (`BlendMode.Clear`)** đúng vùng `SlotRect` để OpenGL ES lồng `VirtualDisplay` (YouTube/Vietmap) khớp bo góc bên trong.
+4. **Kiểm thử hình ảnh tự động (`Paparazzi`):** Dùng sẵn `Paparazzi` của AARE xuất ảnh PNG từng Bảng lái (Ngày & Đêm ở `1280×720`) trên JVM/CI mỗi lần chỉnh sửa UI.
+
+#### Thanh Dock nổi (mặc định nằm ngang dưới đáy ~15% chiều cao, có tùy chọn Dock trái)
+- **Trái Dock:** 5 nút lối tắt kích thước chạm `≥ 48dp` (Home/Bảng lái, Chia màn hình 1–4 ô, Bản đồ, Media/YouTube, App Drawer / Cài đặt nhanh + nút Back).
+- **Giữa Dock:** Mini Media Player gọn (ảnh bìa album + 3 nút `|<` `>` `>|` chuẩn chạm lớn).
+- **Phải Dock:** Giờ hiện tại (hiển thị duy nhất tại đây, không lặp trên thẻ trái) + Wi-Fi/Pin + 1 chấm trạng thái chế độ (`Xanh lá = Sạch`, `Hổ phách = Full`) + nút chuyển nhanh Ngày/Đêm.
+
+#### 3 Bảng lái VIP tinh tuyển (cài sẵn, dễ bổ sung mẫu thứ 4+ qua `DashboardRegistry`)
+1. **VIP Showroom Limo Green (3 thẻ kính mờ + Dock đáy — mặc định):**
+   - *Thẻ trái (28%):* Dòng đầu hiện thời tiết + nhiệt độ + biển giới hạn tốc độ từ `SpeedAlertEngine` (bỏ lặp giờ, bỏ nhãn quảng cáo thừa); số tốc độ lớn `tabular-nums`; hình xe **VinFast Limo Green** nền trong suốt (có sẵn mặc định + cho phép chọn ảnh riêng); **Biển số dài Việt Nam tùy biến** (trắng/vàng + cờ VN); dòng hành trình `Trip: xx.x km · xh xxm`.
+   - *Thẻ giữa (34%):* Ở `SAFE_MODE` chạy trình phát **YouTube Native** sạch (video + nút điều khiển lớn, bỏ 2 thumbnail nhỏ gây rối); ở `FULL_MODE` là **ô app tự chọn** (YouTube, ReVanced, Spotify, Zing MP3…).
+   - *Thẻ phải (38% — ưu tiên rộng nhất cho bản đồ):* Ở `SAFE_MODE` chạy **MapLibre + cảnh báo tốc độ/camera** (kèm nút 1 chạm Ghim điểm); ở `FULL_MODE` là **ô Bản đồ tự chọn** (Vietmap Live, GSpeed, Google Maps).
+   - *Tự chuyển giao diện:* Sáng (**Warm Light**) 06:00–18:00 và Tối (**Graphite Dark** chống chói kính lái) 18:00–06:00, hoặc tự đồng bộ theo tín hiệu `NightMode` từ xe.
+2. **Minimal Luxury:** Nền tối Graphite – vàng champagne, bản đồ lớn 65% + cụm tốc độ/biển cảnh báo & thẻ nhạc 35%.
+3. **Map HUD:** Bản đồ tràn viền 100% vùng nội dung + 2 cụm tròn tốc độ/giới hạn tốc độ nổi bán trong suốt (1 chạm ẩn/hiện) + nút ghim camera.
 
 ### 5.5. Giao diện điện thoại & Bộ công cụ Sinh tồn HyperOS 4 / Ngân hàng
 1. **Trang chủ — Pre-drive Checklist (5 đèn báo trạng thái):**
