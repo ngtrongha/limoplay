@@ -285,6 +285,7 @@
         <service
             android:name="com.personal.limoplay.banking.BankingModeTileService"
             android:exported="true"
+            android:icon="@drawable/ic_notification"
             android:label="LimoPlay Ngân hàng"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

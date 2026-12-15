@@ -934,4 +934,8 @@
     <string name="calibration_car_target">Chạm vào tâm của mục tiêu %1$d</string>
     <string name="calibration_car_target_retry">Chạm lại mục tiêu %1$d</string>
     <string name="calibration_car_verify">Chạm vào mục tiêu màu xanh để giữ bản hiệu chỉnh này (%1$d giây)</string>
+    <string name="limo_page_settings_title">Khoang lái LimoPlay &amp; Log</string>
+    <string name="limo_page_settings_subtitle">Biển số Limo Green, bảng lái, chất lượng video &amp; xuất log</string>
+    <string name="limo_page_cameras_title">Cảnh báo Tốc độ &amp; Camera</string>
+    <string name="limo_page_cameras_subtitle">Nhập GeoJSON/CSV, ngưỡng cảnh báo &amp; điểm đã ghim</string>
 </resources>
