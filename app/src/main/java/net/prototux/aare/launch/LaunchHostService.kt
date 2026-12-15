@@ -56,6 +56,16 @@ class LaunchHostService : ILaunchHost.Stub {
     private var screenOffReceiver: BroadcastReceiver? = null
     private var receiverContext: Context? = null
 
+    private data class SlotDisplay(
+        val slotId: Int,
+        val display: VirtualDisplay,
+        val displayId: Int,
+        @Volatile var width: Int,
+        @Volatile var height: Int
+    )
+
+    private val slots = java.util.concurrent.ConcurrentHashMap<Int, SlotDisplay>()
+
     constructor() : this(null)
 
     /** Shizuku passes a Context (made for AARE's package) when the service has this constructor. */
@@ -218,8 +228,108 @@ class LaunchHostService : ILaunchHost.Stub {
     }
 
     override fun destroy() {
+        stopAllSlots()
         stop()
         exitProcess(0)
+    }
+
+    override fun startSlot(
+        slotId: Int,
+        surface: Surface,
+        width: Int,
+        height: Int,
+        dpi: Int,
+        packageName: String,
+        keepDisplayAwake: Boolean
+    ): Int {
+        if (slotId !in 0..3) return LaunchCode.NO_DISPLAY
+        stopSlot(slotId)
+        val ctx = callerContext() ?: return LaunchCode.NO_DISPLAY
+        if (!mayLaunch(ctx, packageName)) return LaunchCode.NO_DISPLAY
+        val vd = createDisplay(ctx, surface, width, height, dpi) ?: return LaunchCode.NO_DISPLAY
+        val vdId = vd.display.displayId
+        val slot = SlotDisplay(slotId, vd, vdId, width, height)
+        slots[slotId] = slot
+        keyboard(vdId, keyboardInCar)
+        if (keepDisplayAwake && displayWakeLock == null) enableKeepAwakeFallback(ctx, vdId)
+        if (!launch(ctx, packageName, vdId)) {
+            Log.w(TAG, "slot=$slotId created display $vdId but could not launch $packageName")
+            stopSlot(slotId)
+            return LaunchCode.NOT_STARTED
+        }
+        return vdId
+    }
+
+    override fun resizeSlot(slotId: Int, surface: Surface, width: Int, height: Int, dpi: Int) {
+        val slot = slots[slotId] ?: return
+        runCatching { slot.display.resize(width, height, dpi) }
+        runCatching { slot.display.surface = surface }
+        slot.width = width
+        slot.height = height
+    }
+
+    override fun touchSlot(
+        slotId: Int,
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        pointerCount: Int,
+        pointerIds: IntArray,
+        xs: FloatArray,
+        ys: FloatArray
+    ) {
+        val slot = slots[slotId] ?: return
+        val count = pointerCount.coerceIn(1, minOf(pointerIds.size, xs.size, ys.size, 5))
+        val props = Array(count) { i ->
+            MotionEvent.PointerProperties().apply {
+                id = pointerIds[i]
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val coords = Array(count) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = HelperInput.onDisplay(xs[i], slot.width)
+                y = HelperInput.onDisplay(ys[i], slot.height)
+                pressure = 1f
+                size = 1f
+            }
+        }
+        val ev = MotionEvent.obtain(
+            downTime,
+            eventTime,
+            action,
+            count,
+            props,
+            coords,
+            0,
+            0,
+            1f,
+            1f,
+            0,
+            0,
+            SOURCE_TOUCHSCREEN,
+            0
+        )
+        if (setDisplayId(ev, slot.displayId)) inject(ev)
+        ev.recycle()
+    }
+
+    override fun keySlot(slotId: Int, eventTime: Long, action: Int, keyCode: Int) {
+        val slot = slots[slotId] ?: return
+        if (!HelperInput.key(action, keyCode, KeyEvent.getMaxKeyCode())) return
+        val ev = KeyEvent(eventTime, eventTime, action, keyCode, 0, 0, -1, 0, 0, SOURCE_KEYBOARD)
+        if (setDisplayId(ev, slot.displayId)) inject(ev)
+    }
+
+    override fun stopSlot(slotId: Int) {
+        val removed = slots.remove(slotId) ?: return
+        if (slots.isEmpty()) focusPhone(removed.displayId)
+        runCatching { removed.display.release() }
+    }
+
+    override fun stopAllSlots() {
+        val keys = slots.keys.toList()
+        keys.forEach { stopSlot(it) }
     }
 
     // ---------------------------------------------------------------- privileged plumbing (reflection)

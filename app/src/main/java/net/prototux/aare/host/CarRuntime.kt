@@ -1331,6 +1331,10 @@ class CarRuntime(
     /** The whole car screen. */
     @Composable
     fun Root(modifier: Modifier = Modifier) {
+        if (com.personal.limoplay.settings.LimoPlaySettings(context).enabled) {
+            com.personal.limoplay.ui.LimoPlayCarRoot(runtime = this, modifier = modifier)
+            return
+        }
         val mediaApps by media.apps.collectAsState()
         // Ambient, not reset by a nested CarTheme (the dark-bar rail calls it again): see LocalCarControlScale.
         val baseDensity = LocalDensity.current

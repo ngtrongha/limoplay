@@ -937,6 +937,14 @@ class CarSession(
         main.postDelayed(stallCheck, videoWatch.stallCheckMs)
         // A restarted stream (encoder error, new layout) while the car shows it.
         if (ch.focused) startVideoReports()
+        if (com.personal.limoplay.settings.LimoPlaySettings(context).oledDimmerEnabled) {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(context, com.personal.limoplay.phone.OledDimmerActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+        }
     }
 
     /** An encoder that fails again and again ends the session rather than restart forever. */
@@ -994,6 +1002,12 @@ class CarSession(
         if (display != null) logVideo()
         display?.release(); display = null
         encoder?.stop(); encoder = null
+        runCatching {
+            context.sendBroadcast(
+                android.content.Intent(com.personal.limoplay.phone.OledDimmerActivity.ACTION_CLOSE_DIMMER)
+                    .setPackage(context.packageName)
+            )
+        }
     }
 
     // ------------------------------------------------------------------ input

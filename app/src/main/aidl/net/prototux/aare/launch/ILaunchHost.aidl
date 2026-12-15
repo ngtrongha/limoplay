@@ -75,6 +75,14 @@ interface ILaunchHost {
      */
     boolean hideVoiceSession(String packageName) = 18;
 
+    /** Multi-slot (0..3) virtual display hosting for LimoPlay FULL_MODE. */
+    int startSlot(int slotId, in Surface surface, int width, int height, int dpi, String packageName, boolean keepDisplayAwake) = 19;
+    void resizeSlot(int slotId, in Surface surface, int width, int height, int dpi) = 20;
+    void touchSlot(int slotId, long downTime, long eventTime, int action, int pointerCount, in int[] pointerIds, in float[] xs, in float[] ys) = 21;
+    void keySlot(int slotId, long eventTime, int action, int keyCode) = 22;
+    void stopSlot(int slotId) = 23;
+    void stopAllSlots() = 24;
+
     /** Shizuku's user-service teardown call. */
     void destroy() = 16777114;
 }
