@@ -15,35 +15,32 @@ android {
     }
 
     defaultConfig {
-        applicationId = "net.prototux.aare"
-        // Android 6. Newer features need newer Android: notification channels and foreground-
-        // service start (8), car audio by screen capture and the modern Wi-Fi join (10), Shizuku
-        // capture (12); older phones fall back or go without. A one-time notice on Android 6 and 7
-        // (MainActivity) lists what's limited there.
-        minSdk = 23
+        applicationId = "com.personal.limoplay"
+        minSdk = 28
         targetSdk = 37
-        // The released version, raised in the release commit (the release workflow checks that the
-        // tag matches): F-Droid builds the tag and reads it from here. versionCode is
-        // major * 10000 + minor * 100 + patch. -PversionName / -PversionCode still override it.
-        versionCode = 10600
-        versionName = "1.6.0"
+        // versionCode is major * 10000 + minor * 100 + patch. -PversionName / -PversionCode still override it.
+        versionCode = 100
+        versionName = "0.1.0"
         providers.gradleProperty("versionCode").orNull?.let { versionCode = it.toInt() }
         providers.gradleProperty("versionName").orNull?.let { versionName = it }
-        // The check for a newer release on GitHub (UpdateChecker): off with -Paare.updateCheck=false,
-        // for stores that update the app themselves (F-Droid).
-        buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("aare.updateCheck").orNull != "false").toString())
+        // Upstream AARE update check is disabled by default for LimoPlay.
+        buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("limoplay.updateCheck").orNull == "true").toString())
     }
 
     signingConfigs {
         // Release key from the environment (the release workflow's secrets). Without it the
         // release APK is unsigned: use the debug one locally.
-        val keystore = providers.environmentVariable("AARE_KEYSTORE").orNull
+        val keystore = providers.environmentVariable("LIMOPLAY_KEYSTORE").orNull
+            ?: providers.environmentVariable("AARE_KEYSTORE").orNull
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
-                storePassword = providers.environmentVariable("AARE_KEYSTORE_PASSWORD").orNull
-                keyAlias = providers.environmentVariable("AARE_KEY_ALIAS").orNull
-                keyPassword = providers.environmentVariable("AARE_KEY_PASSWORD").orNull
+                storePassword = providers.environmentVariable("LIMOPLAY_KEYSTORE_PASSWORD").orNull
+                    ?: providers.environmentVariable("AARE_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("LIMOPLAY_KEY_ALIAS").orNull
+                    ?: providers.environmentVariable("AARE_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("LIMOPLAY_KEY_PASSWORD").orNull
+                    ?: providers.environmentVariable("AARE_KEY_PASSWORD").orNull
             }
         }
     }

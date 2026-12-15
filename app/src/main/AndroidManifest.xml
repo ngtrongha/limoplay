@@ -49,6 +49,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Do Not Disturb while driving (car/DrivingMode), once the user allows it. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -190,7 +191,7 @@
         <!-- Car tools for the voice assistant (CarControlProvider checks the caller). -->
         <provider
             android:name=".host.CarControlProvider"
-            android:authorities="net.prototux.aare.car"
+            android:authorities="${applicationId}.car"
             android:exported="true" />
 
         <!-- aare:// links in an assistant's reply (a notification action, a link in its app): see
@@ -223,19 +224,7 @@
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
             tools:targetApi="24" />
 
-        <!-- Optional: touch for the phone screen shown in the car. -->
-        <service
-            android:name=".mirror.MirrorTouchService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/mirror_touch_service" />
-        </service>
+        <!-- Accessibility touch service intentionally omitted for LimoPlay banking compliance. -->
 
         <!-- A paired head unit with wireless Android Auto connected over Bluetooth. No
              android:permission: both actions are protected system broadcasts, and BLUETOOTH_CONNECT
