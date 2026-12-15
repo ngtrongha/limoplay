@@ -681,8 +681,8 @@ class CarSession(
         override fun chooseConfiguration(configs: List<VideoConfiguration>, preferred: List<Int>): Int {
             offeredVideo = configs
             val limo = com.personal.limoplay.settings.LimoPlaySettings(context)
-            val maxH = minOf(vehicleOverride?.maxHeight ?: settings.maxVideoHeight, limo.videoQualityPreset.heightPx)
-            val prefer60 = vehicleOverride?.prefer60fps ?: (settings.prefer60fps && limo.videoQualityPreset.fps >= 60)
+            val maxH = minOf(vehicleOverride?.maxHeight ?: settings.maxVideoHeight, limo.videoQualityPreset.maxHeightPx)
+            val prefer60 = vehicleOverride?.prefer60fps ?: false
             return chooseVideo(configs, preferred, maxH, prefer60, videoType(videoCodec), vehicleOverride?.videoResolutions)
         }
 
